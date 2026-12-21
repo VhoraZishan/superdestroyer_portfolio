@@ -44,3 +44,7 @@ lerna-debug.log*
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+# Blender working exports
+/exports/
+exports/

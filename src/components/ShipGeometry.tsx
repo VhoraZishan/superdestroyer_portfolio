@@ -2,6 +2,11 @@ import { Suspense, useMemo } from 'react';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { ASSET_URLS, type NodeId } from '../data/nodes';
+import {
+  SHIP_SECTORS,
+  type PlacedModel,
+  type ProceduralBox,
+} from '../data/shipLayout';
 import { useNavigationStore } from '../store/navigationStore';
 
 // ─── Individual model loader ──────────────────────────────────────────────────
@@ -25,17 +30,46 @@ function Model({
   );
 }
 
-// ─── Wall console prop ────────────────────────────────────────────────────────
-function WallConsole({
-  position,
-  rotation,
+// ─── Reusable Sector Mesh & Model Manifest Renderers ──────────────────────────
+function SectorModels({
+  models,
+  excludeAssets = [],
 }: {
-  position: [number, number, number];
-  rotation: [number, number, number];
+  models: PlacedModel[];
+  excludeAssets?: string[];
 }) {
-  const { scene } = useGLTF(ASSET_URLS.wallConsole);
-  const cloned = useMemo(() => scene.clone(true), [scene]);
-  return <primitive object={cloned} position={position} rotation={rotation} />;
+  return (
+    <>
+      {models
+        .filter((m) => !excludeAssets.includes(m.asset))
+        .map((m) => (
+          <Model
+            key={m.id}
+            url={ASSET_URLS[m.asset]}
+            position={m.position}
+            rotation={m.rotation}
+          />
+        ))}
+    </>
+  );
+}
+
+function SectorBoxes({ boxes }: { boxes?: ProceduralBox[] }) {
+  if (!boxes) return null;
+  return (
+    <>
+      {boxes.map((b) => (
+        <mesh key={b.id} position={b.position} rotation={b.rotation}>
+          <boxGeometry args={b.dimensions} />
+          <meshStandardMaterial
+            color={b.color}
+            roughness={b.roughness ?? 0.5}
+            metalness={b.metalness ?? 0.1}
+          />
+        </mesh>
+      ))}
+    </>
+  );
 }
 
 // ─── Sealed Bulkhead Blast Door (Caps unloaded sectors — Zero Black Voids) ────
@@ -170,134 +204,40 @@ function SuperEarthVista() {
 // ─── Helldivers 2 Inspired Grand Command Bridge ──────────────────────────────
 function GrandBridge({ visibleNodes }: { visibleNodes: NodeId[] }) {
   return (
-    <group position={[0, 0, 0]}>
-      {/* ── Default Clean White Deck Structure ── */}
-      {/* Main deck plate: 12m wide x 9m deep */}
-      <mesh position={[0, 0, -2.5]} receiveShadow>
-        <boxGeometry args={[12, 0.2, 9]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.5} metalness={0.1} />
-      </mesh>
-
-      {/* Raised side walkways (left & right) */}
-      <mesh position={[-4.8, 0.2, -2.5]}>
-        <boxGeometry args={[2.4, 0.2, 9]} />
-        <meshStandardMaterial color="#e2e8f0" roughness={0.5} metalness={0.1} />
-      </mesh>
-      <mesh position={[4.8, 0.2, -2.5]}>
-        <boxGeometry args={[2.4, 0.2, 9]} />
-        <meshStandardMaterial color="#e2e8f0" roughness={0.5} metalness={0.1} />
-      </mesh>
-
-      {/* ── Industrial Ceiling & Overhead Floodlights ── */}
-      <mesh position={[0, 3.7, -2.5]}>
-        <boxGeometry args={[12, 0.2, 9]} />
-        <meshStandardMaterial color="#1a2332" roughness={0.6} metalness={0.5} />
-      </mesh>
-      <mesh position={[0, 3.58, -2.5]}>
-        <boxGeometry args={[0.4, 0.06, 7]} />
-        <meshBasicMaterial color="#ffffff" />
-      </mesh>
-      <mesh position={[-3.5, 3.58, -2.5]}>
-        <boxGeometry args={[0.25, 0.06, 7]} />
-        <meshBasicMaterial color="#ffffff" />
-      </mesh>
-      <mesh position={[3.5, 3.58, -2.5]}>
-        <boxGeometry args={[0.25, 0.06, 7]} />
-        <meshBasicMaterial color="#ffffff" />
-      </mesh>
-
-      {/* ── Side Walls (Left & Right) ── */}
-      <mesh position={[-6.0, 1.85, -2.5]}>
-        <boxGeometry args={[0.2, 3.5, 9]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.5} metalness={0.1} />
-      </mesh>
-      <mesh position={[6.0, 1.85, -2.5]}>
-        <boxGeometry args={[0.2, 3.5, 9]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.5} metalness={0.1} />
-      </mesh>
-
-      {/* ── Rear Bulkhead Wall (leads to Armory corridor at +Z) ── */}
-      <mesh position={[-3.9, 1.85, 2.0]}>
-        <boxGeometry args={[4.2, 3.5, 0.2]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.5} metalness={0.1} />
-      </mesh>
-      <mesh position={[3.9, 1.85, 2.0]}>
-        <boxGeometry args={[4.2, 3.5, 0.2]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.5} metalness={0.1} />
-      </mesh>
-      <mesh position={[0, 3.1, 2.0]}>
-        <boxGeometry args={[3.6, 1.0, 0.2]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.5} metalness={0.1} />
-      </mesh>
+    <group position={SHIP_SECTORS.bridge.worldPosition}>
+      {/* Procedural deck plates, ceiling, walls, floodlights, window frames */}
+      <SectorBoxes boxes={SHIP_SECTORS.bridge.proceduralBoxes} />
 
       {/* Sealed Blast Door at rear doorway (z=2.0) if Armory Bay is not loaded */}
       {!visibleNodes.includes('corridor-1') && (
         <BulkheadDoorCap position={[0, 0, 2.0]} rotation={[0, Math.PI, 0]} />
       )}
 
-      {/* ── Center Command Table ── */}
+      {/* Hologram rings & beacon on holo-table */}
       <group position={[0, 0.1, -1.8]}>
-        {/* Table Base Shell */}
-        <Model url={ASSET_URLS.holoTable} position={[0, 0, 0]} />
-        {/* Outer illuminated projection ring */}
         <mesh rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[1.15, 1.22, 48]} />
           <meshBasicMaterial color="#00e5ff" side={THREE.DoubleSide} />
         </mesh>
-        {/* Secondary ring */}
         <mesh rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.75, 0.8, 48]} />
           <meshBasicMaterial color="#f97316" side={THREE.DoubleSide} />
         </mesh>
-        {/* Inner core ring */}
         <mesh rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.35, 0.38, 32]} />
           <meshBasicMaterial color="#38bdf8" side={THREE.DoubleSide} />
         </mesh>
-        {/* Floating tactical beacon */}
         <mesh position={[0, 0.2, 0]}>
           <octahedronGeometry args={[0.12]} />
           <meshBasicMaterial color="#00f5ff" />
         </mesh>
       </group>
 
-      {/* ── Flanking Crew Workstations ── */}
-      <Model
-        url={ASSET_URLS.consoleStation}
-        position={[-4.7, 0.3, -2.0]}
-        rotation={[0, Math.PI / 2, 0]}
+      {/* Bridge models (holoTable, consoleStation, captainChair, wallConsole, railing2m) */}
+      <SectorModels
+        models={SHIP_SECTORS.bridge.models}
+        excludeAssets={['bulkheadDoor']}
       />
-      <Model
-        url={ASSET_URLS.consoleStation}
-        position={[4.7, 0.3, -2.0]}
-        rotation={[0, -Math.PI / 2, 0]}
-      />
-      <Model
-        url={ASSET_URLS.captainChair}
-        position={[3.8, 0.3, -0.6]}
-        rotation={[0, -Math.PI * 0.75, 0]}
-      />
-      <WallConsole position={[-5.8, 1.2, 0]} rotation={[0, Math.PI / 2, 0]} />
-      <WallConsole position={[5.8, 1.2, 0]} rotation={[0, -Math.PI / 2, 0]} />
-
-      {/* ── Floor-To-Ceiling Panoramic Observation Window (at z = -6.8) ── */}
-      {/* 3 Window Sections: Left edge (-5.8), 2 dividers (-1.95, 1.95), Right edge (5.8) */}
-      {[-5.8, -1.95, 1.95, 5.8].map((x, idx) => (
-        <mesh key={idx} position={[x, 1.85, -6.8]}>
-          <boxGeometry args={[0.22, 3.5, 0.25]} />
-          <meshStandardMaterial color="#cbd5e1" roughness={0.4} metalness={0.1} />
-        </mesh>
-      ))}
-      {/* Horizontal Upper Frame Header */}
-      <mesh position={[0, 3.5, -6.8]}>
-        <boxGeometry args={[11.8, 0.2, 0.3]} />
-        <meshStandardMaterial color="#cbd5e1" roughness={0.4} metalness={0.1} />
-      </mesh>
-      {/* Horizontal Lower Frame Sill */}
-      <mesh position={[0, 0.15, -6.8]}>
-        <boxGeometry args={[11.8, 0.2, 0.3]} />
-        <meshStandardMaterial color="#cbd5e1" roughness={0.4} metalness={0.1} />
-      </mesh>
 
       {/* Crystal Clear Transparent Reinforced Viewport Glass Panes */}
       <mesh position={[0, 1.85, -6.8]}>
@@ -312,27 +252,17 @@ function GrandBridge({ visibleNodes }: { visibleNodes: NodeId[] }) {
         />
       </mesh>
 
-      {/* Observation Deck Safety Railing across front viewport */}
-      <Model url={ASSET_URLS.railing2m} position={[-3.0, 0.1, -5.8]} />
-      <Model url={ASSET_URLS.railing2m} position={[-1.0, 0.1, -5.8]} />
-      <Model url={ASSET_URLS.railing2m} position={[1.0, 0.1, -5.8]} />
-      <Model url={ASSET_URLS.railing2m} position={[3.0, 0.1, -5.8]} />
-
-      {/* ── Orbital Space Vista Outside Viewport Windows ── */}
       {/* Super Earth planetary sphere curving across lower viewport */}
       <SuperEarthVista />
 
       {/* Distant vanity fleet ships in orbital formation outside the 3 window sections */}
       <group position={[0, 0, 0]}>
-        {/* Left Section Escort — Spitfire */}
         <group position={[-12.5, 4.0, -28]} scale={0.42} rotation={[0.2, 0.55, -0.08]}>
           <Model url="/assets/Spitfire.gltf" position={[0, 0, 0]} />
         </group>
-        {/* Center Section Escort — Zenith High-Orbit Cruiser */}
         <group position={[1.5, 8.5, -34]} scale={0.44} rotation={[0.18, 0.35, -0.05]}>
           <Model url="/assets/Zenith.gltf" position={[0, 0, 0]} />
         </group>
-        {/* Right Section Escort — Striker Flanker */}
         <group position={[12.5, 3.5, -25]} scale={0.38} rotation={[0.15, -0.45, 0.08]}>
           <Model url="/assets/Striker.gltf" position={[0, 0, 0]} />
         </group>
@@ -344,92 +274,22 @@ function GrandBridge({ visibleNodes }: { visibleNodes: NodeId[] }) {
 // ─── Shortened & Widened Helldivers Armory Bay (6m wide, z=2.0 to z=7.0) ───────
 function ArmoryBayNode({ visibleNodes }: { visibleNodes: NodeId[] }) {
   return (
-    <group position={[0, 0, 4.5]}>
-      {/* Deck Floor: 6m wide x 5m long (spanning z=2 to z=7) */}
-      <mesh position={[0, 0, 0]} receiveShadow>
-        <boxGeometry args={[6.0, 0.2, 5.0]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.5} metalness={0.1} />
-      </mesh>
+    <group position={SHIP_SECTORS.armory.worldPosition}>
+      {/* Procedural deck floor, ceiling, light strip, walls, and bulkheads */}
+      <SectorBoxes boxes={SHIP_SECTORS.armory.proceduralBoxes} />
 
-      {/* Industrial Ceiling at y = 3.2 */}
-      <mesh position={[0, 3.2, 0]}>
-        <boxGeometry args={[6.0, 0.2, 5.0]} />
-        <meshStandardMaterial color="#1a2332" roughness={0.6} metalness={0.5} />
-      </mesh>
-      {/* Overhead high-intensity lighting strip */}
-      <mesh position={[0, 3.08, 0]}>
-        <boxGeometry args={[0.4, 0.05, 4.6]} />
-        <meshBasicMaterial color="#ffffff" />
-      </mesh>
-
-      {/* Left Wall with weapons storage lockers & crates */}
-      <mesh position={[-3.0, 1.6, 0]}>
-        <boxGeometry args={[0.2, 3.0, 5.0]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.5} metalness={0.1} />
-      </mesh>
-      <Model
-        url={ASSET_URLS.lockerBank}
-        position={[-2.7, 0.1, -1.2]}
-        rotation={[0, Math.PI / 2, 0]}
+      {/* Interior models (lockers, crates, wall consoles) */}
+      <SectorModels
+        models={SHIP_SECTORS.armory.models}
+        excludeAssets={['bulkheadDoor']}
       />
-      <Model
-        url={ASSET_URLS.storageCrate}
-        position={[-2.6, 0.1, 1.1]}
-        rotation={[0, 0.2, 0]}
-      />
-      <WallConsole position={[-2.8, 1.2, 0]} rotation={[0, Math.PI / 2, 0]} />
 
-      {/* Right Wall with equipment lockers & tall crates */}
-      <mesh position={[3.0, 1.6, 0]}>
-        <boxGeometry args={[0.2, 3.0, 5.0]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.5} metalness={0.1} />
-      </mesh>
-      <Model
-        url={ASSET_URLS.lockerBank}
-        position={[2.7, 0.1, -1.2]}
-        rotation={[0, -Math.PI / 2, 0]}
-      />
-      <Model
-        url={ASSET_URLS.crateTall}
-        position={[2.6, 0.1, 1.1]}
-        rotation={[0, -0.15, 0]}
-      />
-      <WallConsole position={[2.8, 1.2, 0]} rotation={[0, -Math.PI / 2, 0]} />
-
-      {/* South End Wall Bulkheads (z = -2.5, flanking 2m doorway) */}
-      <mesh position={[-2.0, 1.6, -2.5]}>
-        <boxGeometry args={[2.0, 3.0, 0.2]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.5} metalness={0.1} />
-      </mesh>
-      <mesh position={[2.0, 1.6, -2.5]}>
-        <boxGeometry args={[2.0, 3.0, 0.2]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.5} metalness={0.1} />
-      </mesh>
-      <mesh position={[0, 2.7, -2.5]}>
-        <boxGeometry args={[2.0, 0.8, 0.2]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.5} metalness={0.1} />
-      </mesh>
-
-      {/* North End Wall Bulkheads (z = 2.5, flanking 2m doorway) */}
-      <mesh position={[-2.0, 1.6, 2.5]}>
-        <boxGeometry args={[2.0, 3.0, 0.2]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.5} metalness={0.1} />
-      </mesh>
-      <mesh position={[2.0, 1.6, 2.5]}>
-        <boxGeometry args={[2.0, 3.0, 0.2]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.5} metalness={0.1} />
-      </mesh>
-      <mesh position={[0, 2.7, 2.5]}>
-        <boxGeometry args={[2.0, 0.8, 0.2]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.5} metalness={0.1} />
-      </mesh>
-
-      {/* Sealed Blast Door to Bridge (z = 2.0) if Bridge is unloaded */}
+      {/* Sealed Blast Door to Bridge (z = -2.5) if Bridge is unloaded */}
       {!visibleNodes.includes('bridge') && !visibleNodes.includes('bridge-viewport') && (
         <BulkheadDoorCap position={[0, 0, -2.5]} rotation={[0, 0, 0]} />
       )}
 
-      {/* Sealed Blast Door to Junction (z = 7.0) if Junction is unloaded */}
+      {/* Sealed Blast Door to Junction (z = 2.5) if Junction is unloaded */}
       {!visibleNodes.includes('junction') && (
         <BulkheadDoorCap position={[0, 0, 2.5]} rotation={[0, Math.PI, 0]} />
       )}
@@ -440,16 +300,15 @@ function ArmoryBayNode({ visibleNodes }: { visibleNodes: NodeId[] }) {
 // ─── Main 4-Way Junction (Flush snaps to all 4 sectors) ───────────────────────
 function JunctionNode({ visibleNodes }: { visibleNodes: NodeId[] }) {
   return (
-    <group position={[0, 0, 9.0]}>
-      {/* 4-way cross corridor frame */}
-      <Model url={ASSET_URLS.corridorCross} position={[0, 0, 0]} />
+    <group position={SHIP_SECTORS.junction.worldPosition}>
+      <SectorModels models={SHIP_SECTORS.junction.models} />
 
-      {/* South Port (z = 7.0) to Armory Bay */}
+      {/* South Port (z = -2.0) to Armory Bay */}
       {!visibleNodes.includes('corridor-1') && (
         <BulkheadDoorCap position={[0, 0, -2.0]} rotation={[0, 0, 0]} />
       )}
 
-      {/* North Port (z = 11.0) to Cargo Bay */}
+      {/* North Port (z = 2.0) to Cargo Bay */}
       {!visibleNodes.includes('cargo-bay') && (
         <BulkheadDoorCap position={[0, 0, 2.0]} rotation={[0, Math.PI, 0]} />
       )}
@@ -470,45 +329,13 @@ function JunctionNode({ visibleNodes }: { visibleNodes: NodeId[] }) {
 // ─── Cargo Bay (Doorway at z=11.0 snaps flush to Junction North port) ─────────
 function CargoBayNode({ visibleNodes }: { visibleNodes: NodeId[] }) {
   return (
-    <group position={[0, 0, 15.0]}>
-      {/* Room Shell */}
-      <Model
-        url={ASSET_URLS.cargoBayShell}
-        position={[0, 0, 0]}
-        rotation={[0, Math.PI, 0]}
-      />
+    <group position={SHIP_SECTORS.cargoBay.worldPosition}>
+      <SectorModels models={SHIP_SECTORS.cargoBay.models} />
 
       {/* Sealed Blast Door to Junction if Junction is unloaded */}
       {!visibleNodes.includes('junction') && (
         <BulkheadDoorCap position={[0, 0, -4.0]} rotation={[0, 0, 0]} />
       )}
-
-
-
-      {/* Heavy Shipping Containers */}
-      <Model
-        url={ASSET_URLS.cargoContainer}
-        position={[-2.6, 0.1, 1.5]}
-        rotation={[0, 0.25, 0]}
-      />
-      <Model
-        url={ASSET_URLS.cargoContainer}
-        position={[2.6, 0.1, 1.2]}
-        rotation={[0, -0.2, 0]}
-      />
-
-      {/* Tall crates & storage boxes */}
-      <Model url={ASSET_URLS.crateTall} position={[-2.4, 0.1, -1.8]} />
-      <Model url={ASSET_URLS.storageCrate} position={[-2.4, 1.3, -1.8]} />
-      <Model url={ASSET_URLS.crateTall} position={[2.5, 0.1, -1.6]} />
-      <Model url={ASSET_URLS.storageCrate} position={[1.4, 0.1, 3.2]} />
-      <Model url={ASSET_URLS.storageCrate} position={[-1.2, 0.1, 3.0]} />
-
-      {/* Heavy Fuel & Supply Drums */}
-      <Model url={ASSET_URLS.supplyDrum} position={[-2.7, 0.1, 3.2]} />
-      <Model url={ASSET_URLS.supplyDrum} position={[-2.2, 0.1, 3.5]} />
-      <Model url={ASSET_URLS.supplyDrum} position={[2.7, 0.1, 3.2]} />
-      <Model url={ASSET_URLS.supplyDrum} position={[2.3, 0.1, 3.5]} />
     </group>
   );
 }
@@ -516,56 +343,13 @@ function CargoBayNode({ visibleNodes }: { visibleNodes: NodeId[] }) {
 // ─── War Room (Doorway at x=2.0 snaps flush to Junction East port) ────────────
 function WarRoomNode({ visibleNodes }: { visibleNodes: NodeId[] }) {
   return (
-    <group position={[5.0, 0, 9.0]}>
-      {/* Room Shell */}
-      <Model
-        url={ASSET_URLS.roomShell6x6}
-        position={[0, 0, 0]}
-        rotation={[0, -Math.PI / 2, 0]}
-      />
+    <group position={SHIP_SECTORS.warRoom.worldPosition}>
+      <SectorModels models={SHIP_SECTORS.warRoom.models} />
 
       {/* Sealed Blast Door to Junction if Junction is unloaded */}
       {!visibleNodes.includes('junction') && (
         <BulkheadDoorCap position={[-3.0, 0, 0]} rotation={[0, Math.PI / 2, 0]} />
       )}
-
-      {/* Central Tactical Hologram Table */}
-      <Model url={ASSET_URLS.holoTable} position={[0, 0.1, 0]} />
-
-      {/* Briefing Officer Seats arranged around the table */}
-      <Model
-        url={ASSET_URLS.crewSeat}
-        position={[-1.2, 0.1, 0]}
-        rotation={[0, Math.PI / 2, 0]}
-      />
-      <Model
-        url={ASSET_URLS.crewSeat}
-        position={[1.2, 0.1, 0]}
-        rotation={[0, -Math.PI / 2, 0]}
-      />
-      <Model
-        url={ASSET_URLS.crewSeat}
-        position={[0, 0.1, -1.2]}
-        rotation={[0, 0, 0]}
-      />
-      <Model
-        url={ASSET_URLS.crewSeat}
-        position={[0, 0.1, 1.2]}
-        rotation={[0, Math.PI, 0]}
-      />
-
-      {/* Tactical Display Screens on East Wall */}
-      <Model
-        url={ASSET_URLS.wallScreen}
-        position={[2.8, 1.4, -1.0]}
-        rotation={[0, -Math.PI / 2, 0]}
-      />
-      <Model
-        url={ASSET_URLS.wallScreen}
-        position={[2.8, 1.4, 1.0]}
-        rotation={[0, -Math.PI / 2, 0]}
-      />
-      <WallConsole position={[0, 1.2, -2.8]} rotation={[0, 0, 0]} />
     </group>
   );
 }
@@ -573,52 +357,13 @@ function WarRoomNode({ visibleNodes }: { visibleNodes: NodeId[] }) {
 // ─── Archive Room (Doorway at x=-2.0 snaps flush to Junction West port) ───────
 function ArchiveNode({ visibleNodes }: { visibleNodes: NodeId[] }) {
   return (
-    <group position={[-6.0, 0, 9.0]}>
-      {/* Room Shell 8x8 */}
-      <Model
-        url={ASSET_URLS.roomShell8x8}
-        position={[0, 0, 0]}
-        rotation={[0, Math.PI / 2, 0]}
-      />
+    <group position={SHIP_SECTORS.archive.worldPosition}>
+      <SectorModels models={SHIP_SECTORS.archive.models} />
 
       {/* Sealed Blast Door to Junction if Junction is unloaded */}
       {!visibleNodes.includes('junction') && (
         <BulkheadDoorCap position={[4.0, 0, 0]} rotation={[0, -Math.PI / 2, 0]} />
       )}
-
-      {/* Supercomputer Server Racks along North Wall */}
-      <Model url={ASSET_URLS.serverRack} position={[-2.0, 0.1, -3.2]} rotation={[0, 0, 0]} />
-      <Model url={ASSET_URLS.serverRack} position={[0, 0.1, -3.2]} rotation={[0, 0, 0]} />
-      <Model url={ASSET_URLS.serverRack} position={[2.0, 0.1, -3.2]} rotation={[0, 0, 0]} />
-
-      {/* Supercomputer Server Racks along South Wall */}
-      <Model url={ASSET_URLS.serverRack} position={[-2.0, 0.1, 3.2]} rotation={[0, Math.PI, 0]} />
-      <Model url={ASSET_URLS.serverRack} position={[0, 0.1, 3.2]} rotation={[0, Math.PI, 0]} />
-      <Model url={ASSET_URLS.serverRack} position={[2.0, 0.1, 3.2]} rotation={[0, Math.PI, 0]} />
-
-      {/* Central Intelligence Research Terminal Station */}
-      <Model
-        url={ASSET_URLS.consoleStation}
-        position={[0, 0.1, 0]}
-        rotation={[0, Math.PI, 0]}
-      />
-      <Model
-        url={ASSET_URLS.crewSeat}
-        position={[0, 0.1, -0.9]}
-        rotation={[0, 0, 0]}
-      />
-
-      {/* Archive Records Intelligence Wall Screens on West Wall */}
-      <Model
-        url={ASSET_URLS.wallScreen}
-        position={[-3.8, 1.4, -1.2]}
-        rotation={[0, Math.PI / 2, 0]}
-      />
-      <Model
-        url={ASSET_URLS.wallScreen}
-        position={[-3.8, 1.4, 1.2]}
-        rotation={[0, Math.PI / 2, 0]}
-      />
     </group>
   );
 }
